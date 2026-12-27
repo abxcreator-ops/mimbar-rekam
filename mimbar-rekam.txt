@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rekam & Koreksi Tajwid — MIMBAR AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#f3f1e9;--paper:#fffefa;--green:#174d3a;--gold:#c5a36a;--ink:#172f27;--muted:#6d7a72;--line:#e5e2d7}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px Inter,"Segoe UI",sans-serif;padding:20px}
+  .card{max-width:680px;margin:auto;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 12px 32px rgba(23,77,58,.08)}
+  .brand{font-size:11px;font-weight:800;letter-spacing:2px;color:#a18048;text-transform:uppercase}
+  h1{font:600 26px Georgia,serif;color:var(--green);margin:6px 0 4px}
+  .ar{direction:rtl;text-align:center;font-family:"Amiri",serif;font-size:32px;line-height:2.1;color:#143629;background:#f9f8f3;padding:18px;border-radius:12px;border:1px solid #e4dfd0;margin:14px 0}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+  button{border:0;border-radius:10px;padding:12px 18px;font:650 14px Inter,sans-serif;cursor:pointer;background:var(--green);color:#fff}
+  button.gold{background:var(--gold);color:#1f382d}
+  button.red{background:#a84a40}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .status{font-size:12.5px;color:var(--muted);margin:8px 0 12px}
+  .result{background:#f9f8f3;border:1px solid #e4dfd0;border-radius:12px;padding:14px;line-height:1.8;white-space:pre-line;font-size:13.5px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
+  .salah{background:#f9dcdc;color:#992222}
+  .terlewat{background:#f7efd4;color:#7a5c14}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">MIMBAR AI STUDIO · LIVE MICROPHONE</div>
+  <h1 id="titleSurah">Rekam & Koreksi Tajwid</h1>
+  <div id="ayahBox" class="ar">Memuat ayat...</div>
+
+  <div class="row">
+    <button id="btnRec" class="gold" onclick="toggleRecord()">● Mulai Rekam Suara</button>
+    <button id="btnCheck" onclick="sendToGas()" disabled>✓ Periksa Bacaan & Tajwid</button>
+  </div>
+
+  <div id="status" class="status">Siap merekam. Tekan tombol di atas untuk mengaktifkan mikrofon langsung.</div>
+  <audio id="preview" controls style="width:100%;display:none;margin-bottom:12px"></audio>
+  <div id="result" class="result">Hasil koreksi kata dan hukum bacaan Tajwid akan tampil di sini.</div>
+</div>
+
+<script>
+// GANTI dengan URL Web App Google Apps Script (Code.gs) Anda:
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwkAdJOBD19bELMgWlRcAqO7l3kxxBO6PeI3IcJWmRyHZheXm8_B0n4eB-GLhCTxIQnDQ/exec';
+
+// Baca parameter ayat yang dikirim dari Index.html (MIMBAR AI Studio)
+const params = new URLSearchParams(location.search);
+const surahName = params.get('surah') || 'Al-Fatihah';
+const ayahNumber = Number(params.get('ayah') || 1);
+const targetArabic = params.get('text') || 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
+
+document.getElementById('titleSurah').textContent = `${surahName} — Ayat ${ayahNumber}`;
+document.getElementById('ayahBox').textContent = targetArabic;
+
+let recorder = null, chunks = [], audioBase64 = '', audioMime = 'audio/webm', recording = false;
+
+async function toggleRecord() {
+  const btn = document.getElementById('btnRec');
+  const btnCheck = document.getElementById('btnCheck');
+  const statusEl = document.getElementById('status');
+  const preview = document.getElementById('preview');
+
+  if (recording && recorder) {
+    recorder.stop();
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    audioBase64 = '';
+    btnCheck.disabled = true;
+
+    audioMime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+    recorder = new MediaRecorder(stream, { mimeType: audioMime });
+    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+    recorder.onstart = () => {
+      recording = true;
+      btn.textContent = '■ Hentikan Rekaman';
+      btn.className = 'red';
+      statusEl.textContent = 'Sedang merekam... Silakan baca ayat dengan jelas.';
+    };
+
+    recorder.onstop = () => {
+      recording = false;
+      stream.getTracks().forEach(t => t.stop());
+      btn.textContent = '● Mulai Rekam Suara';
+      btn.className = 'gold';
+
+      const blob = new Blob(chunks, { type: audioMime });
+      preview.src = URL.createObjectURL(blob);
+      preview.style.display = 'block';
+
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || '');
+        audioBase64 = res.includes(',') ? res.split(',')[1] : res;
+        btnCheck.disabled = !audioBase64;
+        statusEl.textContent = 'Rekaman selesai! Tekan "Periksa Bacaan & Tajwid".';
+      };
+      reader.readAsDataURL(blob);
+    };
+
+    recorder.start();
+  } catch (err) {
+    statusEl.innerHTML = `<span style="color:#a84a40">Gagal mengakses mikrofon: ${err.message}. Pastikan Anda mengizinkan mikrofon di browser.</span>`;
+  }
+}
+
+async function sendToGas() {
+  if (!audioBase64) return;
+  const btnCheck = document.getElementById('btnCheck');
+  const resEl = document.getElementById('result');
+  btnCheck.disabled = true;
+  btnCheck.textContent = 'Menganalisis...';
+  resEl.textContent = 'Mengirim rekaman ke MIMBAR AI untuk pemeriksaan Tajwid...';
+
+  try {
+    // Gunakan text/plain agar bebas preflight CORS pada Google Apps Script
+    const resp = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'checkQuranAudioRecitation',
+        payload: {
+          surahName: surahName,
+          ayahNumber: ayahNumber,
+          targetArabic: targetArabic,
+          base64Audio: audioBase64,
+          mimeType: audioMime
+        }
+      })
+    });
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error || 'Gagal memeriksa bacaan.');
+
+    resEl.innerHTML = String(data.feedback || '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/\[SALAH\]/g, '<span class="badge salah">SALAH</span>')
+      .replace(/\[TERLEWAT\]/g, '<span class="badge terlewat">TERLEWAT</span>')
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  } catch (e) {
+    resEl.innerHTML = `<span style="color:#a84a40">Error: ${e.message}</span>`;
+  } finally {
+    btnCheck.disabled = false;
+    btnCheck.textContent = '✓ Periksa Bacaan & Tajwid';
+  }
+}
+</script>
+</body>
+</html>
