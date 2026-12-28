@@ -47,12 +47,28 @@
   .salah{background:#f9dcdc;color:#992222}
   .terlewat{background:#f7efd4;color:#7a5c14}
 
-  /* Kanvas tersembunyi khusus render teks Arab ke gambar tajam untuk PDF */
-  #arabRenderBox{
-    position:fixed; left:-9999px; top:0; width:680px; padding:16px 18px;
-    direction:rtl; text-align:center; font-family:"Amiri",serif; font-size:28px;
-    line-height:2.05; color:#143629; background:#f9f8f3; border:1px solid #e4dfd0; border-radius:10px;
+  /* Kanvas tersembunyi khusus render blok HTML (Arab + Latin) tajam ke PDF */
+  #pdfStage{
+    position:fixed; left:-9999px; top:0; width:672px; background:#fff;
+    font-family:"Segoe UI","Amiri",Arial,sans-serif; color:#172f27;
   }
+  .stage-arab{
+    direction:rtl; text-align:center; font-family:"Amiri",serif; font-size:28px;
+    line-height:2.05; color:#143629; background:#f9f8f3; border:1px solid #e4dfd0;
+    border-radius:8px; padding:14px 16px; width:672px; box-sizing:border-box;
+  }
+  .stage-line{
+    width:672px; box-sizing:border-box; padding:5px 10px; font-size:13px;
+    line-height:1.65; color:#23322c; background:#fff; word-wrap:break-word;
+    overflow-wrap:break-word; font-family:"Segoe UI","Amiri",Arial,sans-serif;
+  }
+  .stage-line.heading{
+    font-weight:700; color:#174d3a; font-size:13.5px; background:#eef4f0;
+    border-left:4px solid #174d3a; margin-top:4px; padding:6px 10px;
+  }
+  .stage-line b{color:#174d3a}
+  .stage-line .tag-salah{background:#f9dcdc;color:#992222;padding:1px 6px;border-radius:4px;font-weight:700;font-size:11px}
+  .stage-line .tag-lewat{background:#f7efd4;color:#7a5c14;padding:1px 6px;border-radius:4px;font-weight:700;font-size:11px}
 
   @media(max-width:640px){.grid-ctrl{grid-template-columns:1fr}}
 </style>
@@ -115,8 +131,8 @@
   <div id="result" class="result">Hasil koreksi kata dan hukum bacaan Tajwid akan tampil di sini.</div>
 </div>
 
-<!-- Box tersembunyi untuk merender teks Arab tajam ke PDF -->
-<div id="arabRenderBox"></div>
+<!-- Stage tersembunyi untuk merender teks Arab & baris koreksi ke gambar tajam untuk PDF -->
+<div id="pdfStage"></div>
 
 <script>
 // GANTI dengan URL Web App Google Apps Script (Code.gs) Anda:
@@ -313,11 +329,10 @@ async function sendToGas() {
 // Helper: gambar bingkai ganda hijau-emas modern di setiap halaman A4
 function drawPageFrame(doc, isContinuation, peserta, surahName, ayahNum) {
   const pageW = 210, pageH = 297;
-  // Bingkai luar hijau tua
   doc.setDrawColor(23, 77, 58);
   doc.setLineWidth(0.9);
   doc.rect(7, 7, pageW - 14, pageH - 14);
-  // Bingkai dalam emas
+
   doc.setDrawColor(197, 163, 106);
   doc.setLineWidth(0.4);
   doc.rect(9.5, 9.5, pageW - 19, pageH - 19);
@@ -336,13 +351,24 @@ function drawPageFrame(doc, isContinuation, peserta, surahName, ayahNum) {
   }
 }
 
-// Helper: render teks Arab menjadi PNG beresolusi tinggi agar tajam di PDF
-async function renderArabicToPng(text, fontSizePx = 28) {
-  const box = document.getElementById('arabRenderBox');
-  box.style.fontSize = fontSizePx + 'px';
-  box.textContent = text;
-  const canvas = await html2canvas(box, { scale: 2.5, backgroundColor: '#f9f8f3', logging: false });
+// Helper: render elemen HTML menjadi gambar PNG tajam (mendukung penuh huruf Arab & Latin!)
+async function renderStageHtmlToPng(htmlStr, className = 'stage-line', bgColor = '#ffffff') {
+  const stage = document.getElementById('pdfStage');
+  stage.innerHTML = `<div class="${className}">${htmlStr}</div>`;
+  const target = stage.firstElementChild;
+  const canvas = await html2canvas(target, { scale: 2, backgroundColor: bgColor, logging: false, useCORS: true });
   return { dataUrl: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function formatLineForPdf(rawLine) {
+  return escapeHtml(rawLine)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\[SALAH\]/gi, '<span class="tag-salah">SALAH</span>')
+    .replace(/\[TERLEWAT\]/gi, '<span class="tag-lewat">TERLEWAT</span>');
 }
 
 async function downloadPdfDirect() {
@@ -350,6 +376,11 @@ async function downloadPdfDirect() {
   if (!window.jspdf || !window.jspdf.jsPDF) {
     alert('Library PDF sedang dimuat. Silakan coba klik ulang beberapa detik lagi.');
     return;
+  }
+
+  // Pastikan font Arab Amiri sudah siap dirender
+  if (document.fonts && document.fonts.ready) {
+    await document.fonts.ready;
   }
 
   const peserta = document.getElementById('inpName').value.trim() || 'Peserta Tahfiz';
@@ -360,7 +391,7 @@ async function downloadPdfDirect() {
 
   const origText = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Menyusun PDF Rapi...';
+  btn.textContent = 'Menyusun PDF & Huruf Arab...';
 
   try {
     const { jsPDF } = window.jspdf;
@@ -368,58 +399,55 @@ async function downloadPdfDirect() {
     const pageW = 210, pageH = 297;
     const marginX = 16;
     const contentW = pageW - marginX * 2; // 178 mm
-    const maxY = pageH - 22; // batas aman di atas footer & bingkai bawah
+    const maxY = pageH - 20;
 
-    // Halaman 1: bingkai utama
     drawPageFrame(doc, false, peserta, currentSurahName, currentAyahNum);
-    let y = 17;
+    let y = 16;
 
-    // 1. Bismillah (gambar tajam font Amiri)
-    const bismillahImg = await renderArabicToPng('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', 24);
-    const bH = 11;
-    const bW = Math.min(contentW, (bismillahImg.w / bismillahImg.h) * bH);
-    doc.addImage(bismillahImg.dataUrl, 'PNG', (pageW - bW) / 2, y, bW, bH);
-    y += bH + 2;
+    // 1. Bismillah (render font Amiri tajam)
+    const bismillahImg = await renderStageHtmlToPng('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', 'stage-arab', '#ffffff');
+    const bH = (bismillahImg.h / bismillahImg.w) * 110;
+    doc.addImage(bismillahImg.dataUrl, 'PNG', (pageW - 110) / 2, y, 110, bH);
+    y += bH + 1;
 
     // 2. Judul Utama
     doc.setFont('times', 'bold');
-    doc.setFontSize(15);
+    doc.setFontSize(14.5);
     doc.setTextColor(23, 77, 58);
-    doc.text('LAPORAN EVALUASI & KOREKSI BACAAN AL-QUR\'AN', pageW / 2, y + 4, { align: 'center' });
-    y += 8.5;
+    doc.text("LAPORAN EVALUASI & KOREKSI BACAAN AL-QUR'AN", pageW / 2, y + 3.5, { align: 'center' });
+    y += 7.5;
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(161, 128, 72);
     doc.text('MIMBAR AI STUDIO  •  TAHFIZ & 7 KAIDAH TAJWID ASSESSMENT', pageW / 2, y, { align: 'center' });
-    y += 3.5;
+    y += 3;
 
     doc.setDrawColor(197, 163, 106);
     doc.setLineWidth(0.5);
     doc.line(marginX, y, pageW - marginX, y);
-    y += 4.5;
+    y += 4;
 
     // 3. Kotak Mukadimah
     doc.setFillColor(250, 248, 242);
-    doc.rect(marginX, y, contentW, 20, 'F');
+    doc.rect(marginX, y, contentW, 19, 'F');
     doc.setFillColor(197, 163, 106);
-    doc.rect(marginX, y, 1.8, 20, 'F');
+    doc.rect(marginX, y, 1.8, 19, 'F');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.2);
     doc.setTextColor(23, 77, 58);
-    doc.text("Assalamu'alaikum Warahmatullahi Wabarakatuh.", marginX + 4.5, y + 5.2);
+    doc.text("Assalamu'alaikum Warahmatullahi Wabarakatuh.", marginX + 4.5, y + 4.8);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
+    doc.setFontSize(7.8);
     doc.setTextColor(44, 66, 57);
     const mukText = "Segala puji bagi Allah SWT yang telah menurunkan Al-Qur'an sebagai petunjuk bagi umat manusia. Shalawat serta salam semoga senantiasa tercurah kepada Nabi Muhammad SAW. Berikut adalah hasil evaluasi dan koreksi bacaan (Tahsin & Tajwid) sebagai bahan pembinaan dan penyempurnaan hafalan Al-Qur'an:";
-    const mukLines = doc.splitTextToSize(mukText, contentW - 8);
-    doc.text(mukLines, marginX + 4.5, y + 9.5);
-    y += 24;
+    doc.text(doc.splitTextToSize(mukText, contentW - 8), marginX + 4.5, y + 8.8);
+    y += 23;
 
-    // 4. Tabel Identitas (2 kolom x 2 baris rapi)
-    const rowH = 7.5;
+    // 4. Tabel Identitas
+    const rowH = 7;
     const drawMetaCell = (x, cy, w, lbl, val) => {
       doc.setFillColor(242, 245, 242);
       doc.setDrawColor(217, 214, 201);
@@ -428,12 +456,12 @@ async function downloadPdfDirect() {
       doc.setFillColor(255, 255, 255);
       doc.rect(x + 31, cy, w - 31, rowH, 'FD');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
+      doc.setFontSize(7.8);
       doc.setTextColor(23, 77, 58);
-      doc.text(lbl, x + 2.5, cy + 5);
+      doc.text(lbl, x + 2.5, cy + 4.6);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(23, 47, 39);
-      doc.text(String(val), x + 33.5, cy + 5);
+      doc.text(String(val), x + 33.5, cy + 4.6);
     };
     const halfW = contentW / 2;
     drawMetaCell(marginX, y, halfW, 'Nama Peserta', peserta);
@@ -441,50 +469,49 @@ async function downloadPdfDirect() {
     y += rowH;
     drawMetaCell(marginX, y, halfW, 'Surah', currentSurahName);
     drawMetaCell(marginX + halfW, y, halfW, 'Nomor Ayat', `Ayat ${currentAyahNum}`);
-    y += rowH + 4.5;
+    y += rowH + 4;
 
     // 5. Kotak Skor & Predikat
     doc.setFillColor(232, 241, 236);
     doc.setDrawColor(185, 212, 197);
     doc.setLineWidth(0.35);
-    doc.roundedRect(marginX, y, contentW, 18, 2, 2, 'FD');
+    doc.roundedRect(marginX, y, contentW, 17, 2, 2, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.2);
     doc.setTextColor(70, 102, 86);
-    doc.text('SKOR EVALUASI BACAAN', marginX + 5, y + 5.5);
+    doc.text('SKOR EVALUASI BACAAN', marginX + 5, y + 5.2);
 
     doc.setFont('times', 'bold');
-    doc.setFontSize(19);
+    doc.setFontSize(18);
     doc.setTextColor(23, 77, 58);
-    doc.text(`${scoreVal}`, marginX + 5, y + 13.5);
+    doc.text(`${scoreVal}`, marginX + 5, y + 12.8);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     doc.setTextColor(88, 120, 103);
-    doc.text('/ 100', marginX + 18, y + 13.2);
+    doc.text('/ 100', marginX + 18, y + 12.5);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.2);
     doc.setTextColor(70, 102, 86);
-    doc.text('PREDIKAT', pageW - marginX - 5, y + 5.5, { align: 'right' });
+    doc.text('PREDIKAT', pageW - marginX - 5, y + 5.2, { align: 'right' });
 
-    doc.setFontSize(11);
+    doc.setFontSize(10.5);
     doc.setTextColor(23, 77, 58);
-    doc.text(predVal, pageW - marginX - 5, y + 13, { align: 'right' });
-    y += 22.5;
+    doc.text(predVal, pageW - marginX - 5, y + 12.2, { align: 'right' });
+    y += 21.5;
 
-    // 6. Kotak Teks Ayat Arab (render tajam)
-    const ayahImg = await renderArabicToPng(targetArabic, 28);
-    const maxAyahH = 34;
+    // 6. Kotak Teks Ayat Arab (render font Amiri tajam)
+    const ayahImg = await renderStageHtmlToPng(escapeHtml(targetArabic), 'stage-arab', '#f9f8f3');
     let aH = (ayahImg.h / ayahImg.w) * contentW;
     let aW = contentW;
-    if (aH > maxAyahH) { aH = maxAyahH; aW = (ayahImg.w / ayahImg.h) * aH; }
+    if (aH > 34) { aH = 34; aW = (ayahImg.w / ayahImg.h) * aH; }
     doc.setFillColor(249, 248, 243);
     doc.setDrawColor(228, 223, 208);
     doc.setLineWidth(0.3);
-    doc.roundedRect(marginX, y, contentW, aH + 4, 2, 2, 'FD');
-    doc.addImage(ayahImg.dataUrl, 'PNG', (pageW - aW) / 2, y + 2, aW, aH);
-    y += aH + 9;
+    doc.roundedRect(marginX, y, contentW, aH + 2, 2, 2, 'FD');
+    doc.addImage(ayahImg.dataUrl, 'PNG', (pageW - aW) / 2, y + 1, aW, aH);
+    y += aH + 7;
 
     // 7. Judul Bagian Koreksi
     doc.setFont('helvetica', 'bold');
@@ -494,68 +521,50 @@ async function downloadPdfDirect() {
     doc.setDrawColor(197, 163, 106);
     doc.setLineWidth(0.4);
     doc.line(marginX, y + 1.5, pageW - marginX, y + 1.5);
-    y += 6.5;
+    y += 4;
 
-    // 8. Isi Koreksi (Native Multi-Page Auto-Wrap — TIDAK PERNAH TERPOTONG)
-    const cleanText = (lastRawFeedback || 'Belum ada hasil koreksi. Silakan lakukan rekaman dan tekan tombol "Periksa Bacaan & Tajwid" terlebih dahulu.')
-      .replace(/\*\*/g, '')
-      .replace(/\r/g, '');
-    const paragraphs = cleanText.split('\n');
-    const lineH = 4.6;
+    // 8. Isi Koreksi Dirender Per Baris via html2canvas (HURUF ARAB 100% MUNCUL & TIDAK KELUAR BINGKAI)
+    const rawLines = (lastRawFeedback || 'Belum ada hasil koreksi. Silakan lakukan rekaman dan tekan tombol "Periksa Bacaan & Tajwid" terlebih dahulu.')
+      .replace(/\r/g, '')
+      .split('\n');
 
-    doc.setFontSize(8.8);
-    for (let p = 0; p < paragraphs.length; p++) {
-      const rawLine = paragraphs[p].trim();
-      if (!rawLine) {
-        y += 2.6;
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i].trim();
+      if (!line) {
+        y += 2;
         continue;
       }
 
-      // Bedakan heading seksi agar terlihat modern & bersih
-      const isHeading = /^(SKOR AKHIR|RINCIAN PENILAIAN|TEMUAN KESALAHAN|SARAN PEMBINAAN)/i.test(rawLine);
-      if (isHeading) {
-        if (y + lineH * 2 > maxY) {
-          doc.addPage();
-          drawPageFrame(doc, true, peserta, currentSurahName, currentAyahNum);
-          y = 24;
-        }
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(23, 77, 58);
-        doc.text(rawLine, marginX, y);
-        y += lineH + 1;
-        continue;
-      }
+      const isHeading = /^(SKOR AKHIR|RINCIAN PENILAIAN|TEMUAN KESALAHAN|SARAN PEMBINAAN)/i.test(line.replace(/\*/g, ''));
+      const cls = isHeading ? 'stage-line heading' : 'stage-line';
+      const bg = isHeading ? '#eef4f0' : '#ffffff';
+      const img = await renderStageHtmlToPng(formatLineForPdf(line), cls, bg);
+      const blockH = (img.h / img.w) * contentW;
 
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(35, 50, 44);
-      const wrapped = doc.splitTextToSize(rawLine, contentW);
-      for (let w = 0; w < wrapped.length; w++) {
-        if (y + lineH > maxY) {
-          doc.addPage();
-          drawPageFrame(doc, true, peserta, currentSurahName, currentAyahNum);
-          y = 24;
-        }
-        doc.text(wrapped[w], marginX, y);
-        y += lineH;
+      if (y + blockH > maxY) {
+        doc.addPage();
+        drawPageFrame(doc, true, peserta, currentSurahName, currentAyahNum);
+        y = 21;
       }
-      y += 0.8;
+      doc.addImage(img.dataUrl, 'PNG', marginX, y, contentW, blockH);
+      y += blockH;
     }
 
-    // 9. Blok Penutup: Hadits + Kolom Paraf Peserta & Penguji (dijaga utuh 1 blok)
-    const signBlockH = 44;
+    // 9. Blok Penutup: Hadits + Kolom Paraf Peserta & Penguji
+    const signBlockH = 42;
     if (y + signBlockH > maxY) {
       doc.addPage();
       drawPageFrame(doc, true, peserta, currentSurahName, currentAyahNum);
-      y = 28;
+      y = 26;
     } else {
       y += 6;
     }
 
     doc.setFont('helvetica', 'italic');
-    doc.setFontSize(8);
+    doc.setFontSize(7.8);
     doc.setTextColor(93, 108, 99);
-    doc.text('“Sebaik-baik kalian adalah orang yang mempelajari Al-Qur\'an dan mengajarkannya.” (HR. Bukhari No. 5027)', pageW / 2, y, { align: 'center' });
-    y += 9;
+    doc.text("“Sebaik-baik kalian adalah orang yang mempelajari Al-Qur'an dan mengajarkannya.” (HR. Bukhari No. 5027)", pageW / 2, y, { align: 'center' });
+    y += 8;
 
     const boxW = 64;
     const leftX = marginX + 6;
@@ -563,29 +572,27 @@ async function downloadPdfDirect() {
 
     const drawSignBox = (x, title, role, name) => {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
+      doc.setFontSize(8.2);
       doc.setTextColor(23, 47, 39);
       doc.text(title, x + boxW / 2, y, { align: 'center' });
 
-      // Kotak paraf putus-putus rapi
       doc.setDrawColor(190, 198, 192);
       doc.setLineWidth(0.3);
       doc.setLineDashPattern([1.5, 1.5], 0);
-      doc.rect(x, y + 2.5, boxW, 18);
+      doc.rect(x, y + 2.5, boxW, 17);
       doc.setLineDashPattern([], 0);
 
       doc.setFontSize(6.5);
       doc.setTextColor(154, 166, 158);
-      doc.text(role, x + boxW / 2, y + 18.5, { align: 'center' });
+      doc.text(role, x + boxW / 2, y + 17.5, { align: 'center' });
 
-      // Garis & nama
       doc.setDrawColor(23, 77, 58);
       doc.setLineWidth(0.45);
-      doc.line(x, y + 23.5, x + boxW, y + 23.5);
+      doc.line(x, y + 22.5, x + boxW, y + 22.5);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
+      doc.setFontSize(8.2);
       doc.setTextColor(23, 77, 58);
-      doc.text(name, x + boxW / 2, y + 27.5, { align: 'center' });
+      doc.text(name, x + boxW / 2, y + 26.5, { align: 'center' });
     };
 
     drawSignBox(leftX, 'Peserta Tahfiz', 'Paraf Peserta', peserta);
@@ -608,6 +615,7 @@ async function downloadPdfDirect() {
   } catch (err) {
     alert('Gagal mengunduh PDF: ' + err.message);
   } finally {
+    document.getElementById('pdfStage').innerHTML = '';
     btn.disabled = false;
     btn.textContent = origText;
   }
