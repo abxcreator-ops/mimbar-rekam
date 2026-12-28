@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rekam & Koreksi Tajwid — MIMBAR AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
   :root{
     --bg:#f3f1e9; --paper:#fffefa; --green:#174d3a; --green-soft:#e8f1ec;
@@ -12,17 +13,15 @@
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:14px "Segoe UI",Inter,sans-serif;padding:20px}
-  .card{max-width:740px;margin:auto;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 12px 32px rgba(23,77,58,.08)}
+  .card{max-width:760px;margin:auto;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 12px 32px rgba(23,77,58,.08)}
   .brand{font-size:11px;font-weight:800;letter-spacing:2px;color:#a18048;text-transform:uppercase}
   h1{font:700 26px "Playfair Display",Georgia,serif;color:var(--green);margin:6px 0 12px}
 
-  /* Baris Pilih Surah, Ayat & Nama */
-  .grid-ctrl{display:grid;grid-template-columns:1.2fr 0.8fr 1.2fr;gap:10px;margin-bottom:12px}
+  .grid-ctrl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
   .field label{display:block;font-size:10.5px;font-weight:750;color:var(--muted);letter-spacing:.5px;margin-bottom:4px;text-transform:uppercase}
   .field input,.field select{width:100%;padding:10px 12px;border:1px solid #d9d6c9;border-radius:10px;background:#fff;color:var(--ink);font:inherit;outline:none}
   .field input:focus,.field select:focus{border-color:var(--gold);box-shadow:0 0 0 3px #c5a36a22}
 
-  /* Navigasi Ayat */
   .nav-ayah{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#f8f6ef;border:1px solid var(--line);padding:10px 12px;border-radius:12px;margin-bottom:12px}
   .nav-ayah b{color:var(--green);font-size:13.5px}
 
@@ -47,42 +46,39 @@
   .salah{background:#f9dcdc;color:#992222}
   .terlewat{background:#f7efd4;color:#7a5c14}
 
-  /* ================= TEMPLATE LAPORAN PDF A4 PORTRAIT ================= */
-  #printArea{display:none}
-  @media print{
-    @page{size:A4 portrait;margin:10mm}
-    body{background:#fff!important;padding:0!important}
-    .no-print{display:none!important}
-    #printArea{display:block!important}
-    .a4-frame{
-      width:100%; min-height:274mm; padding:10mm 12mm;
-      border:3px double #174d3a; outline:2px solid #c5a36a; outline-offset:-7px;
-      background:#fff; position:relative; box-sizing:border-box;
-      font-family:"Segoe UI",Arial,sans-serif; color:#172f27;
-    }
-    .a4-header{text-align:center;border-bottom:1.5px solid #c5a36a;padding-bottom:8px;margin-bottom:10px}
-    .a4-bismillah{font-family:"Amiri",serif;font-size:20px;color:#174d3a;margin:0 0 2px}
-    .a4-title{font-family:"Playfair Display",Georgia,serif;font-size:20px;color:#174d3a;margin:0;letter-spacing:.5px}
-    .a4-sub{font-size:9.5px;letter-spacing:2px;color:#a18048;font-weight:700;text-transform:uppercase;margin-top:3px}
-    .a4-mukadimah{background:#faf8f2;border-left:3px solid #c5a36a;padding:8px 12px;font-size:10.5px;line-height:1.55;margin-bottom:10px;color:#2c4239}
-    .a4-meta{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11px}
-    .a4-meta td{padding:4px 8px;border:1px solid #e2dfd3}
-    .a4-meta td.lbl{background:#f2f5f2;font-weight:700;color:#174d3a;width:24%}
-    .a4-score-wrap{display:flex;justify-content:space-between;align-items:center;background:#e8f1ec;border:1px solid #b9d4c5;border-radius:8px;padding:8px 14px;margin-bottom:10px}
-    .a4-score-val{font-family:"Playfair Display",Georgia,serif;font-size:26px;font-weight:700;color:#174d3a}
-    .a4-ayah{direction:rtl;text-align:center;font-family:"Amiri",serif;font-size:22px;line-height:1.95;background:#f9f8f3;border:1px solid #e4dfd0;padding:8px 12px;border-radius:8px;margin-bottom:10px;color:#143629}
-    .a4-feedback-title{font-size:11px;font-weight:800;color:#174d3a;text-transform:uppercase;letter-spacing:.8px;margin:0 0 5px}
-    .a4-feedback{font-size:10.5px;line-height:1.6;white-space:pre-line;border:1px solid #e2dfd3;border-radius:8px;padding:10px 12px;background:#fff}
-    .a4-footer{margin-top:16px;display:flex;justify-content:space-between;align-items:flex-end;font-size:10.5px}
-    .a4-sign{text-align:center;width:190px}
-    .a4-sign-line{border-top:1px solid #174d3a;margin-top:34px;padding-top:4px;font-weight:700;color:#174d3a}
+  /* Wrapper tersembunyi untuk render PDF A4 langsung */
+  #pdfWrap{position:fixed;left:-9999px;top:0;width:794px;background:#fff;z-index:-1}
+  .a4-frame{
+    width:794px; min-height:1122px; padding:34px 40px;
+    border:4px double #174d3a; outline:2px solid #c5a36a; outline-offset:-10px;
+    background:#fff; font-family:"Segoe UI",Arial,sans-serif; color:#172f27;
+    display:flex; flex-direction:column; justify-content:space-between;
   }
+  .a4-header{text-align:center;border-bottom:2px solid #c5a36a;padding-bottom:10px;margin-bottom:14px}
+  .a4-bismillah{font-family:"Amiri",serif;font-size:24px;color:#174d3a;margin:0 0 4px}
+  .a4-title{font-family:"Playfair Display",Georgia,serif;font-size:21px;color:#174d3a;margin:0;letter-spacing:.5px}
+  .a4-sub{font-size:10px;letter-spacing:2px;color:#a18048;font-weight:700;text-transform:uppercase;margin-top:4px}
+  .a4-mukadimah{background:#faf8f2;border-left:4px solid #c5a36a;padding:10px 14px;font-size:11.5px;line-height:1.6;margin-bottom:14px;color:#2c4239}
+  .a4-meta{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:12px}
+  .a4-meta td{padding:6px 10px;border:1px solid #d9d6c9}
+  .a4-meta td.lbl{background:#f2f5f2;font-weight:700;color:#174d3a;width:23%}
+  .a4-score-wrap{display:flex;justify-content:space-between;align-items:center;background:#e8f1ec;border:1px solid #b9d4c5;border-radius:8px;padding:10px 16px;margin-bottom:14px}
+  .a4-score-val{font-family:"Playfair Display",Georgia,serif;font-size:30px;font-weight:700;color:#174d3a}
+  .a4-ayah{direction:rtl;text-align:center;font-family:"Amiri",serif;font-size:26px;line-height:2.05;background:#f9f8f3;border:1px solid #e4dfd0;padding:12px 16px;border-radius:8px;margin-bottom:14px;color:#143629}
+  .a4-feedback-title{font-size:11.5px;font-weight:800;color:#174d3a;text-transform:uppercase;letter-spacing:.8px;margin:0 0 6px}
+  .a4-feedback{font-size:11.5px;line-height:1.65;white-space:pre-line;border:1px solid #e2dfd3;border-radius:8px;padding:12px 14px;background:#fff;min-height:170px}
+  .a4-quote{font-size:10.5px;color:#5d6c63;font-style:italic;text-align:center;margin:14px 0 10px}
+  .a4-footer{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:10px;padding-top:8px}
+  .a4-sign{text-align:center;width:230px;font-size:11.5px}
+  .a4-paraf-box{height:64px;border:1px dashed #c7cec8;border-radius:6px;margin:6px 0 6px;background:#fcfcf9;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:9px;color:#9aa69e}
+  .a4-sign-name{font-weight:700;color:#174d3a;border-top:1.5px solid #174d3a;padding-top:4px}
+
   @media(max-width:640px){.grid-ctrl{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 
-<div class="card no-print">
+<div class="card">
   <div class="brand">MIMBAR AI STUDIO · LIVE MICROPHONE & KOREKSI TAJWID</div>
   <h1 id="titleSurah">Rekam & Koreksi Tajwid</h1>
 
@@ -101,7 +97,11 @@
     </div>
     <div class="field">
       <label>Nama Peserta (Manual)</label>
-      <input id="inpName" type="text" placeholder="Ketik nama peserta..." oninput="syncManualName(this.value)">
+      <input id="inpName" type="text" placeholder="Ketik nama peserta..." oninput="saveField('mimbar_peserta_name', this.value)">
+    </div>
+    <div class="field">
+      <label>Nama Pembimbing / Penguji (Manual)</label>
+      <input id="inpExaminer" type="text" placeholder="Contoh: Ustadz Amri Hardy" oninput="saveField('mimbar_penguji_name', this.value)">
     </div>
   </div>
 
@@ -117,7 +117,7 @@
   <div class="row">
     <button id="btnRec" class="gold" onclick="toggleRecord()">● Mulai Rekam Suara</button>
     <button id="btnCheck" onclick="sendToGas()" disabled>✓ Periksa Bacaan & Tajwid</button>
-    <button id="btnPdf" class="light" onclick="downloadPdfReport()">⬇ Download PDF (A4)</button>
+    <button id="btnPdf" class="light" onclick="downloadPdfDirect()">⬇ Download PDF (A4)</button>
   </div>
 
   <div id="status" class="status">Siap merekam. Tekan tombol di atas untuk mengaktifkan mikrofon langsung.</div>
@@ -134,65 +134,75 @@
   <div id="result" class="result">Hasil koreksi kata dan hukum bacaan Tajwid akan tampil di sini.</div>
 </div>
 
-<!-- AREA CETAK PDF A4 PORTRAIT -->
-<div id="printArea">
-  <div class="a4-frame">
-    <div class="a4-header">
-      <div class="a4-bismillah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-      <h2 class="a4-title">LAPORAN EVALUASI & KOREKSI BACAAN AL-QUR'AN</h2>
-      <div class="a4-sub">MIMBAR AI STUDIO · TAHFIZ & TAJWID ASSESSMENT</div>
+<!-- AREA RENDER PDF A4 PORTRAIT (LANGSUNG DOWNLOAD) -->
+<div id="pdfWrap">
+  <div id="a4Sheet" class="a4-frame">
+    <div>
+      <div class="a4-header">
+        <div class="a4-bismillah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+        <h2 class="a4-title">LAPORAN EVALUASI & KOREKSI BACAAN AL-QUR'AN</h2>
+        <div class="a4-sub">MIMBAR AI STUDIO · TAHFIZ & TAJWID ASSESSMENT</div>
+      </div>
+
+      <div class="a4-mukadimah">
+        <b>Assalamu'alaikum Warahmatullahi Wabarakatuh.</b><br>
+        Segala puji bagi Allah SWT yang telah menurunkan Al-Qur'an sebagai petunjuk bagi umat manusia. Shalawat serta salam semoga senantiasa tercurah kepada Nabi Muhammad SAW. Berikut adalah hasil evaluasi dan koreksi bacaan (Tahsin & Tajwid) sebagai bahan pembinaan dan penyempurnaan hafalan Al-Qur'an:
+      </div>
+
+      <table class="a4-meta">
+        <tr>
+          <td class="lbl">Nama Peserta</td>
+          <td id="pdfName">—</td>
+          <td class="lbl">Tanggal Evaluasi</td>
+          <td id="pdfDate">—</td>
+        </tr>
+        <tr>
+          <td class="lbl">Surah</td>
+          <td id="pdfSurah">—</td>
+          <td class="lbl">Nomor Ayat</td>
+          <td id="pdfAyah">—</td>
+        </tr>
+      </table>
+
+      <div class="a4-score-wrap">
+        <div>
+          <div style="font-size:10px;font-weight:700;color:#466656;text-transform:uppercase;letter-spacing:.6px">Nilai / Skor Bacaan</div>
+          <div class="a4-score-val"><span id="pdfScore">—</span> <span style="font-size:14px;color:#587867">/ 100</span></div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:10px;color:#466656;font-weight:700">PREDIKAT</div>
+          <div id="pdfPred" style="font-size:14px;font-weight:800;color:#174d3a">—</div>
+        </div>
+      </div>
+
+      <div class="a4-ayah" id="pdfAyahText"></div>
+
+      <div class="a4-feedback-title">Catatan Koreksi Bacaan & Tajwid</div>
+      <div class="a4-feedback" id="pdfFeedback"></div>
     </div>
 
-    <div class="a4-mukadimah">
-      <b>Assalamu'alaikum Warahmatullahi Wabarakatuh.</b><br>
-      Segala puji bagi Allah SWT yang telah menurunkan Al-Qur'an sebagai petunjuk bagi umat manusia. Shalawat serta salam semoga senantiasa tercurah kepada Nabi Muhammad SAW. Berikut adalah hasil evaluasi dan koreksi bacaan (Tahsin & Tajwid) sebagai bahan pembinaan dan penyempurnaan hafalan Al-Qur'an:
-    </div>
-
-    <table class="a4-meta">
-      <tr>
-        <td class="lbl">Nama Peserta</td>
-        <td id="pdfName">—</td>
-        <td class="lbl">Tanggal Evaluasi</td>
-        <td id="pdfDate">—</td>
-      </tr>
-      <tr>
-        <td class="lbl">Surah</td>
-        <td id="pdfSurah">—</td>
-        <td class="lbl">Nomor Ayat</td>
-        <td id="pdfAyah">—</td>
-      </tr>
-    </table>
-
-    <div class="a4-score-wrap">
-      <div>
-        <div style="font-size:9.5px;font-weight:700;color:#466656;text-transform:uppercase;letter-spacing:.6px">Nilai / Skor Bacaan</div>
-        <div class="a4-score-val"><span id="pdfScore">—</span> <span style="font-size:13px;color:#587867">/ 100</span></div>
+    <div>
+      <div class="a4-quote">
+        “Sebaik-baik kalian adalah orang yang mempelajari Al-Qur'an dan mengajarkannya.” (HR. Bukhari No. 5027)
       </div>
-      <div style="text-align:right">
-        <div style="font-size:9.5px;color:#466656;font-weight:700">PREDIKAT</div>
-        <div id="pdfPred" style="font-size:13px;font-weight:800;color:#174d3a">—</div>
-      </div>
-    </div>
-
-    <div class="a4-ayah" id="pdfAyahText"></div>
-
-    <div class="a4-feedback-title">Catatan Koreksi Bacaan & Tajwid</div>
-    <div class="a4-feedback" id="pdfFeedback"></div>
-
-    <div class="a4-footer">
-      <div style="font-size:9.5px;color:#5d6c63;max-width:300px">
-        <i>“Sebaik-baik kalian adalah orang yang mempelajari Al-Qur'an dan mengajarkannya.”</i> (HR. Bukhari No. 5027)
-      </div>
-      <div class="a4-sign">
-        <div id="pdfCityDate">Dicetak dari MIMBAR AI</div>
-        <div class="a4-sign-line">Pembimbing / Penguji</div>
+      <div class="a4-footer">
+        <div class="a4-sign">
+          <div>Peserta Tahfiz</div>
+          <div class="a4-paraf-box">Paraf Peserta</div>
+          <div class="a4-sign-name" id="pdfSignPeserta">( Nama Peserta )</div>
+        </div>
+        <div class="a4-sign">
+          <div id="pdfCityDate">Pembimbing / Penguji</div>
+          <div class="a4-paraf-box">Paraf / Tanda Tangan</div>
+          <div class="a4-sign-name" id="pdfSignPenguji">( Nama Penguji )</div>
+        </div>
       </div>
     </div>
   </div>
 </div>
 
 <script>
-// PASTIKAN URL INI SESUAI DENGAN URL WEB APP CODE.GS ANDA:
+// GANTI dengan URL Web App Google Apps Script (Code.gs) Anda:
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzKI5sGQRbnmIJGbvJjwUtIbgKRkUz7qdQLal0L3AfDcKFnkH6ehNzqGsQTnEU05MJUKg/exec';
 
 const params = new URLSearchParams(location.search);
@@ -208,14 +218,12 @@ let lastScore = null;
 
 let recorder = null, chunks = [], audioBase64 = '', audioMime = 'audio/webm', recording = false;
 
-// Muat nama manual tersimpan
-const savedName = localStorage.getItem('mimbar_peserta_name') || '';
-if (savedName) document.getElementById('inpName').value = savedName;
-function syncManualName(val) {
-  localStorage.setItem('mimbar_peserta_name', val);
-}
+function saveField(key, val) { localStorage.setItem(key, val); }
+const savedPeserta = localStorage.getItem('mimbar_peserta_name') || '';
+const savedPenguji = localStorage.getItem('mimbar_penguji_name') || '';
+if (savedPeserta) document.getElementById('inpName').value = savedPeserta;
+if (savedPenguji) document.getElementById('inpExaminer').value = savedPenguji;
 
-// Inisialisasi daftar Surah dari Al-Qur'an Cloud API
 async function initSurahs() {
   document.getElementById('titleSurah').textContent = `${currentSurahName} — Ayat ${currentAyahNum}`;
   document.getElementById('lblPos').textContent = `${currentSurahName} · Ayat ${currentAyahNum}`;
@@ -226,15 +234,11 @@ async function initSurahs() {
     allSurahs = res.data || [];
     const selS = document.getElementById('selSurah');
     selS.innerHTML = allSurahs.map(s => `<option value="${s.number}">${s.number}. ${s.englishName} (${s.numberOfAyahs} ayat)</option>`).join('');
-
-    // Cocokkan surah berdasarkan nama dari URL jika ada
     const match = allSurahs.find(s => s.englishName.toLowerCase() === currentSurahName.toLowerCase());
     if (match) currentSurahNum = match.number;
     selS.value = String(currentSurahNum);
     await loadSurahData(currentSurahNum, currentAyahNum);
-  } catch (e) {
-    // Tetap bisa pakai ayat awal dari parameter URL jika API offline
-  }
+  } catch (e) {}
 }
 
 async function loadSurahData(num, targetAyat) {
@@ -256,15 +260,8 @@ async function loadSurahData(num, targetAyat) {
   } catch (e) {}
 }
 
-function changeSurah(num) {
-  loadSurahData(Number(num), 1);
-}
-
-function changeAyah(num) {
-  currentAyahNum = Number(num);
-  renderActiveAyah();
-}
-
+function changeSurah(num) { loadSurahData(Number(num), 1); }
+function changeAyah(num) { currentAyahNum = Number(num); renderActiveAyah(); }
 function stepAyah(delta) {
   if (!currentAyahs.length) return;
   const next = currentAyahNum + delta;
@@ -276,15 +273,11 @@ function stepAyah(delta) {
 
 function renderActiveAyah() {
   const found = currentAyahs.find(a => a.num === currentAyahNum);
-  if (found) {
-    targetArabic = found.text;
-    targetTranslation = found.tr;
-  }
+  if (found) { targetArabic = found.text; targetTranslation = found.tr; }
   document.getElementById('titleSurah').textContent = `${currentSurahName} — Ayat ${currentAyahNum}`;
   document.getElementById('lblPos').textContent = `${currentSurahName} · Ayat ${currentAyahNum} / ${currentAyahs.length || '-'}`;
   document.getElementById('ayahBox').textContent = targetArabic;
   document.getElementById('transBox').textContent = targetTranslation;
-  // Reset hasil rekaman saat pindah ayat
   audioBase64 = '';
   document.getElementById('btnCheck').disabled = true;
   document.getElementById('preview').style.display = 'none';
@@ -297,16 +290,12 @@ async function toggleRecord() {
   const statusEl = document.getElementById('status');
   const preview = document.getElementById('preview');
 
-  if (recording && recorder) {
-    recorder.stop();
-    return;
-  }
+  if (recording && recorder) { recorder.stop(); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     chunks = [];
     audioBase64 = '';
     btnCheck.disabled = true;
-
     audioMime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
     recorder = new MediaRecorder(stream, { mimeType: audioMime });
     recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
@@ -335,19 +324,17 @@ async function toggleRecord() {
     };
     recorder.start();
   } catch (err) {
-    statusEl.innerHTML = `<span style="color:#a84a40">Gagal mengakses mikrofon: ${err.message}. Pastikan izin mikrofon diaktifkan.</span>`;
+    statusEl.innerHTML = `<span style="color:#a84a40">Gagal mengakses mikrofon: ${err.message}.</span>`;
   }
 }
 
 function estimateScore(feedbackText) {
   const txt = String(feedbackText || '');
-  // Jika AI sudah menuliskan skor angka (misal: 85/100 atau Skor: 90)
   const m = txt.match(/(?:skor|nilai)[^0-9]{0,12}(\d{1,3})/i);
   if (m) {
     const val = Math.min(100, Math.max(0, Number(m[1])));
     if (!isNaN(val)) return val;
   }
-  // Hitung otomatis berdasarkan jumlah tanda [SALAH] & [TERLEWAT]
   const salahCount = (txt.match(/\[SALAH\]/gi) || []).length;
   const lewatCount = (txt.match(/\[TERLEWAT\]/gi) || []).length;
   return Math.max(40, 100 - (salahCount * 10) - (lewatCount * 12));
@@ -406,8 +393,10 @@ async function sendToGas() {
   }
 }
 
-function downloadPdfReport() {
+async function downloadPdfDirect() {
+  const btn = document.getElementById('btnPdf');
   const peserta = document.getElementById('inpName').value.trim() || 'Peserta Tahfiz';
+  const penguji = document.getElementById('inpExaminer').value.trim() || 'Pembimbing / Penguji';
   const today = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
   const scoreDisplay = lastScore !== null ? lastScore : '—';
   const predDisplay = lastScore !== null ? getPredicate(lastScore) : 'Belum Dinilai';
@@ -424,9 +413,37 @@ function downloadPdfReport() {
     .replace(/\[SALAH\]/g, '<b>[SALAH]</b>')
     .replace(/\[TERLEWAT\]/g, '<b>[TERLEWAT]</b>')
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-  document.getElementById('pdfCityDate').textContent = today;
+  document.getElementById('pdfSignPeserta').textContent = peserta;
+  document.getElementById('pdfSignPenguji').textContent = penguji;
+  document.getElementById('pdfCityDate').textContent = `Penguji · ${today}`;
 
-  window.print();
+  if (typeof html2pdf === 'undefined') {
+    alert('Library PDF sedang dimuat. Silakan coba klik ulang beberapa detik lagi.');
+    return;
+  }
+
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Membuat PDF...';
+
+  const safePeserta = peserta.replace(/[^a-zA-Z0-9]+/g, '_');
+  const safeSurah = currentSurahName.replace(/[^a-zA-Z0-9]+/g, '_');
+  const opt = {
+    margin: 0,
+    filename: `Laporan_Tahfiz_${safePeserta}_${safeSurah}_Ayat${currentAyahNum}.pdf`,
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, logging: false },
+    jsPDF: { unit: 'px', format: [794, 1122], orientation: 'portrait' }
+  };
+
+  try {
+    await html2pdf().set(opt).from(document.getElementById('a4Sheet')).save();
+  } catch (err) {
+    alert('Gagal mengunduh PDF: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
 }
 
 initSurahs();
